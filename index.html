@@ -37,9 +37,21 @@ a{color:#ff7777}
 .video img{display:block;width:100%;aspect-ratio:16/9;object-fit:cover}
 .video span{display:block;padding:10px 12px;line-height:1.35}
 @media(max-width:600px){header{flex-wrap:wrap}.search{order:2;flex-basis:100%;max-width:none}.logo{font-size:20px}main{padding-top:18px}.search button{padding:12px}}
+.locked header,.locked main{display:none}
+#gate{display:none;min-height:100vh;place-items:center;padding:24px}
+.locked #gate{display:grid}
+#gate form{display:grid;gap:12px;width:100%;max-width:320px;text-align:center}
 </style>
 </head>
-<body>
+<body class="locked">
+<div id="gate">
+  <form id="gateForm">
+    <h1>BeneTube</h1>
+    <input id="code" type="password" placeholder="Code eingeben" aria-label="Code" autocomplete="off" autocapitalize="off">
+    <button type="submit">Öffnen</button>
+    <p class="sub" id="gateMessage" role="status"></p>
+  </form>
+</div>
 <header>
   <div class="logo"><span class="playmark"></span><span>BeneTube</span></div>
   <form class="search" id="searchForm">
@@ -83,6 +95,15 @@ a{color:#ff7777}
   <div class="notice">Hinweis: BeneTube ist eine eigenständige Webseite, keine offizielle YouTube-App. Die Wiedergabe nutzt den eingebetteten YouTube-Player. Manche Videos erlauben keine Einbettung oder benötigen eine Anmeldung.</div>
 </main>
 <script>
+// Einfache Code-Abfrage. Kein echter Schutz: Der Code steht im Quelltext.
+function unlock(){document.body.classList.remove('locked');}
+try{if(sessionStorage.getItem('benetubeOpen')==='1')unlock();}catch(e){}
+document.getElementById('gateForm').addEventListener('submit',e=>{
+  e.preventDefault();
+  if(document.getElementById('code').value.trim().toLowerCase()!=='benetube'){document.getElementById('gateMessage').textContent='Falscher Code.';return;}
+  try{sessionStorage.setItem('benetubeOpen','1');}catch(e){}
+  unlock();
+});
 const player=document.getElementById('player');
 const urlInput=document.getElementById('videoUrl');
 function getId(value){
