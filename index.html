@@ -256,36 +256,54 @@ function showList(){
 const publicVideos=[];
 publicVideos.forEach(([id,name])=>addVideo('publicList',id,name));
 document.getElementById('publicStatus').textContent=publicVideos.length?'':'Noch keine öffentlichen Videos.';
-// Speichert die Anfrage auf diesem Gerät und öffnet das Teilen, damit sie beim Besitzer ankommt.
+// Anfragen gehen an ein Google-Formular. Die Antworten werden als CSV gelesen.
+const FORM_URL='https://docs.google.com/forms/d/e/1FAIpQLSfP4b8oXaT8C-2xwtYYvK9uckrXd5x82cPSwrHp3b2i8xSPHg/formResponse';
+const SHEET_URL='https://docs.google.com/spreadsheets/d/e/2PACX-1vRDYNFSJGjJRDD23WbTIfABlPJLTAJVjH-HCdCbDXQQmD4ulPF5nBaPTQ1PCV9pQH1Nu2eOYNHrGowX/pub?gid=659540621&single=true&output=csv';
+let sending=false;
 async function postPublic(id,name){
-  if(!requests.some(v=>v[0]===id)){requests.push([id,name]);saveRequests();}
-  if(!document.getElementById('admin').hidden)showRequests();
-  const text='Video-Anfrage „'+name+'“: '+location.origin+location.pathname+'?'+new URLSearchParams({anfrage:id,name});
+  if(sending)return;
+  sending=true;message.textContent='Wird geschickt …';
   try{
-    if(navigator.share)await navigator.share({text});
-    else{await navigator.clipboard.writeText(text);message.textContent='Anfrage kopiert. Schick sie noch an den Besitzer von BeneTube.';return;}
+    // Google erlaubt hier keine Antwort zu lesen, nur Netzfehler sind erkennbar.
+    await fetch(FORM_URL,{method:'POST',mode:'no-cors',body:new URLSearchParams({'entry.1323639852':name,'entry.1399524581':'https://youtu.be/'+id})});
+    urlInput.value='';document.getElementById('videoName').value='';
     message.textContent='Anfrage wurde geschickt.';
-  }catch(e){
-    const field=document.getElementById('shareLink');field.value=text;field.hidden=false;field.select();
-    message.textContent='Noch nicht geschickt. Kopiere den Text unten und schick ihn an den Besitzer.';
+  }catch(e){message.textContent='Die Anfrage konnte nicht geschickt werden. Prüfe das Internet.';}
+  finally{sending=false;}
+}
+// OP-Bereich. Der Code ist kein echter Schutz, er steht im Quelltext.
+function parseCsv(text){
+  const rows=[];let row=[],cell='',quoted=false;
+  for(let i=0;i<text.length;i++){
+    const c=text[i];
+    if(quoted){
+      if(c==='"'){if(text[i+1]==='"'){cell+='"';i++;}else quoted=false;}
+      else cell+=c;
+    }else if(c==='"')quoted=true;
+    else if(c===','){row.push(cell);cell='';}
+    else if(c==='\n'){row.push(cell);rows.push(row);row=[];cell='';}
+    else if(c!=='\r')cell+=c;
   }
+  if(cell||row.length){row.push(cell);rows.push(row);}
+  return rows;
 }
-// Anfragen kommen als Link an und werden auf dem Gerät des Besitzers gesammelt.
-// Der Code ist kein echter Schutz, er steht im Quelltext.
-let requests=[];
-try{requests=readList(localStorage.getItem('benetubeRequests'));}catch(e){}
-function saveRequests(){
-  try{localStorage.setItem('benetubeRequests',JSON.stringify(requests));}catch(e){}
-}
-const query=new URLSearchParams(location.search),askId=query.get('anfrage');
-if(askId&&validId(askId)&&!requests.some(v=>v[0]===askId)&&!publicVideos.some(v=>v[0]===askId)){
-  requests.push([askId,(query.get('name')||'Ohne Namen').slice(0,80)]);
-  saveRequests();
-}
-function showRequests(){
-  const list=document.getElementById('requestList');list.textContent='';
-  const status=document.getElementById('adminStatus');
-  requests.forEach(([id,name])=>{
+// Gelöschte Anfragen werden auf diesem Gerät ausgeblendet.
+let hidden=[];
+try{hidden=JSON.parse(localStorage.getItem('benetubeHidden'))||[];}catch(e){}
+async function showRequests(){
+  const list=document.getElementById('requestList'),status=document.getElementById('adminStatus');
+  status.textContent='Anfragen werden geladen …';
+  let rows;
+  try{
+    const res=await fetch(SHEET_URL,{cache:'no-store'});
+    if(!res.ok)throw new Error(res.status);
+    rows=parseCsv(await res.text()).slice(1);
+  }catch(e){status.textContent='Die Anfragen konnten nicht geladen werden. Versuche es gleich noch einmal.';return;}
+  list.textContent='';
+  rows.forEach(([time,name,address])=>{
+    const id=getId(address||''),key=time+'|'+id;
+    if(!id||!validId(id)||hidden.includes(key))return;
+    name=(name||'Ohne Namen').slice(0,80);
     const url='https://youtu.be/'+id;
     const card=document.createElement('div');card.className='tile';
     const title=document.createElement('strong');title.textContent=name;
@@ -300,11 +318,14 @@ function showRequests(){
     const remove=document.createElement('button');remove.type='button';remove.textContent='Löschen';remove.className='secondary';
     remove.addEventListener('click',()=>{
       if(!confirm('„'+name+'“ aus der Anfrageliste löschen?'))return;
-      requests=requests.filter(v=>v[0]!==id);saveRequests();showRequests();
+      hidden.push(key);
+      try{localStorage.setItem('benetubeHidden',JSON.stringify(hidden));}catch(e){}
+      card.remove();
+      if(!list.children.length)status.textContent='Keine offenen Anfragen.';
     });
     buttons.append(copy,remove);card.append(title,text,buttons);list.append(card);
   });
-  status.textContent=requests.length?'':'Keine offenen Anfragen.';
+  status.textContent=list.children.length?'':'Keine offenen Anfragen.';
 }
 document.getElementById('adminOpen').addEventListener('click',()=>{
   const code=prompt('Code eingeben');
@@ -313,10 +334,6 @@ document.getElementById('adminOpen').addEventListener('click',()=>{
   document.getElementById('admin').hidden=false;showRequests();
   document.getElementById('admin').scrollIntoView({behavior:'smooth'});
 });
-document.querySelectorAll('input[name="target"]').forEach(r=>r.addEventListener('change',()=>{
-  document.getElementById('upload').textContent=r.value==='public'?'Anfragen':'Hochladen';
-  message.textContent='';
-}));
 document.getElementById('upload').addEventListener('click',()=>{
   const id=getId(urlInput.value);
   if(!id||!validId(id)){alert('Füge zuerst links einen gültigen YouTube-Link ein.');return;}
