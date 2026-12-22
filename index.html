@@ -50,6 +50,8 @@ a{color:#ff7777}
 .choice{display:flex;flex-wrap:wrap;gap:16px;border:0;padding:0;margin:0 0 14px}
 .choice input{width:auto;margin-right:6px}
 #publicList .video span{display:none}
+#adminOpen{position:fixed;right:max(12px,env(safe-area-inset-right));bottom:max(12px,env(safe-area-inset-bottom));z-index:6}
+main{padding-bottom:90px}
 </style>
 </head>
 <body class="locked">
@@ -93,7 +95,7 @@ a{color:#ff7777}
     <label><input type="radio" name="target" value="public">Öffentliche Liste (alle sehen es)</label>
   </fieldset>
   <p class="sub" id="uploadMessage" role="status"></p>
-  <div class="controls"><button id="adminOpen" class="secondary" type="button">Anfragen</button></div>
+  <button id="adminOpen" class="secondary" type="button">Anfragen</button>
   <section id="admin" hidden>
     <h2 class="section-title">Anfragen</h2>
     <p class="sub" id="adminStatus" role="status"></p>
@@ -309,6 +311,7 @@ document.getElementById('adminOpen').addEventListener('click',()=>{
   if(code===null)return;
   if(code.trim()!=='Bene'){alert('Falscher Code.');return;}
   document.getElementById('admin').hidden=false;showRequests();
+  document.getElementById('admin').scrollIntoView({behavior:'smooth'});
 });
 document.getElementById('sendApproved').addEventListener('click',async()=>{
   const status=document.getElementById('adminStatus');
