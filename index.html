@@ -67,7 +67,6 @@ a{color:#ff7777}
     <div class="quick" id="resultList"></div>
   </section>
   <form id="uploadForm" class="tile" hidden>
-    <input id="uploadTitle" type="text" maxlength="80" placeholder="Titel für das Video" aria-label="Titel für das Video">
     <div id="keyRow"><p>Nur einmal auf deinem Gerät: dein geheimer Upload-Schlüssel.</p><input id="uploadKey" type="password" placeholder="Upload-Schlüssel" aria-label="Upload-Schlüssel" autocomplete="off"></div>
     <div class="controls"><button type="submit">Jetzt hochladen</button></div>
   </form>
@@ -170,19 +169,20 @@ function setToken(value){
   token=value;
   try{value?localStorage.setItem('benetubeKey',value):localStorage.removeItem('benetubeKey');}catch(e){}
 }
-let uploadId=null;
+let uploadId=null,button_busy=false;
 document.getElementById('upload').addEventListener('click',()=>{
   const id=getId(urlInput.value);
   if(!id||!/^[\w-]{11}$/.test(id)){alert('Füge zuerst links einen gültigen YouTube-Link ein.');return;}
-  uploadId=id;uploadMessage.textContent='';keyRow.hidden=!!token;uploadForm.hidden=false;
-  document.getElementById('uploadTitle').focus();
+  uploadId=id;uploadMessage.textContent='';keyRow.hidden=!!token;uploadForm.hidden=!!token;
+  if(token)uploadForm.requestSubmit();else keyInput.focus();
 });
 uploadForm.addEventListener('submit',async e=>{
   e.preventDefault();
-  const title=document.getElementById('uploadTitle').value.trim();
+  const title='Video vom '+new Date().toLocaleDateString('de-DE');
   const key=token||keyInput.value.trim();
-  if(!title||!key){uploadMessage.textContent='Bitte fülle alle Felder aus.';return;}
-  const button=uploadForm.querySelector('button');button.disabled=true;uploadMessage.textContent='Wird hochgeladen …';
+  if(!key){uploadMessage.textContent='Bitte gib den Upload-Schlüssel ein.';return;}
+  if(button_busy)return;
+  button_busy=true;const button=uploadForm.querySelector('button');button.disabled=true;uploadMessage.textContent='Wird hochgeladen …';
   try{
     const res=await fetch('https://api.github.com/repos/'+OWNER+'/'+REPO+'/issues',{method:'POST',headers:{Authorization:'Bearer '+key,Accept:'application/vnd.github+json'},body:JSON.stringify({title,body:'https://youtu.be/'+uploadId})});
     if(res.status===401||res.status===403){setToken('');keyRow.hidden=false;}
@@ -193,7 +193,7 @@ uploadForm.addEventListener('submit',async e=>{
     uploadMessage.textContent='Hochgeladen!';
   }catch(err){
     uploadMessage.textContent='Das Hochladen hat nicht geklappt. Prüfe den Schlüssel und das Internet.';
-  }finally{button.disabled=false;}
+  }finally{button.disabled=false;button_busy=false;}
 });
 async function loadUploads(){
   const status=document.getElementById('uploadStatus');

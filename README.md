@@ -12,7 +12,7 @@ Eine kleine Webseite zum Anschauen von YouTube-Videos: Link oder Video-ID einfü
 ## Videos hochladen (nur Besitzer)
 
 1. YouTube-Link einfügen und „Hochladen“ tippen.
-2. Titel eingeben, beim ersten Mal zusätzlich den Upload-Schlüssel (GitHub-Token mit „Issues: Read and write“ nur für dieses Repository).
+2. Nur beim ersten Mal den Upload-Schlüssel (GitHub-Token mit „Issues: Read and write“ nur für dieses Repository).
 3. Zum Entfernen das Issue auf GitHub schließen.
 
 ## Benutzen
