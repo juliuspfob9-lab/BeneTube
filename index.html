@@ -244,38 +244,19 @@ function showList(){
   myList.forEach(([id,name])=>addVideo('uploadList',id,name));
   document.getElementById('uploadStatus').textContent=myList.length?'':'Noch keine Videos hochgeladen.';
 }
-// Projekt-ID aus Firebase hier eintragen (Cloud Firestore, Sammlung "videos").
-const PROJECT_ID='';
-const publicUrl='https://firestore.googleapis.com/v1/projects/'+PROJECT_ID+'/databases/(default)/documents/videos';
-async function loadPublic(){
-  const status=document.getElementById('publicStatus'),list=document.getElementById('publicList');
-  if(!PROJECT_ID){status.textContent='Die öffentliche Liste ist noch nicht eingerichtet.';return;}
-  try{
-    const res=await fetch(publicUrl+'?pageSize=100&orderBy=created%20desc');
-    if(!res.ok)throw new Error(res.status);
-    const docs=(await res.json()).documents||[];
-    list.textContent='';
-    docs.forEach(d=>{
-      const id=d.fields?.id?.stringValue,name=d.fields?.name?.stringValue;
-      if(validId(id)&&name)addVideo('publicList',id,name.slice(0,80));
-    });
-    status.textContent=list.children.length?'':'Noch keine öffentlichen Videos.';
-  }catch(err){status.textContent='Die öffentliche Liste konnte nicht geladen werden.';}
-}
-loadPublic();
-let posting=false;
+// Öffentliche Videos: ['Video-ID','Name'], werden vom Besitzer hier eingetragen.
+const publicVideos=[];
+publicVideos.forEach(([id,name])=>addVideo('publicList',id,name));
+document.getElementById('publicStatus').textContent=publicVideos.length?'':'Noch keine öffentlichen Videos.';
 async function postPublic(id,name){
-  if(!PROJECT_ID){message.textContent='Die öffentliche Liste ist noch nicht eingerichtet.';return;}
-  if(posting)return;
-  posting=true;message.textContent='Wird hochgeladen …';
+  const text=name+' – https://youtu.be/'+id;
   try{
-    const res=await fetch(publicUrl,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({fields:{id:{stringValue:id},name:{stringValue:name},created:{timestampValue:new Date().toISOString()}}})});
-    if(!res.ok)throw new Error(res.status);
-    urlInput.value='';document.getElementById('videoName').value='';
-    message.textContent='Öffentlich hochgeladen!';
-    await loadPublic();
-  }catch(err){message.textContent='Das Hochladen hat nicht geklappt.';}
-  finally{posting=false;}
+    if(navigator.share){await navigator.share({text});message.textContent='Wenn du es abgeschickt hast, wird das Video bald freigeschaltet.';}
+    else{await navigator.clipboard.writeText(text);message.textContent='Kopiert! Schick die Nachricht an den Besitzer von BeneTube.';}
+  }catch(e){
+    const field=document.getElementById('shareLink');field.value=text;field.hidden=false;field.select();
+    message.textContent='Kopiere den Text unten und schick ihn an den Besitzer von BeneTube.';
+  }
 }
 document.getElementById('upload').addEventListener('click',()=>{
   const id=getId(urlInput.value);
