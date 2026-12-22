@@ -60,15 +60,20 @@ a{color:#ff7777}
     <button id="loadVideo" type="button">Video laden</button>
     <button id="fullscreen" class="secondary" type="button">Vollbild</button>
   </div>
+  <section id="results" hidden>
+    <h2 class="section-title">Suchergebnisse</h2>
+    <p class="sub" id="searchStatus" role="status"></p>
+    <div class="quick" id="resultList"></div>
+  </section>
   <h2 class="section-title">MrBeast Videos</h2>
   <div class="quick" id="videoList"></div>
   <h2 class="section-title">So funktioniert's</h2>
   <div class="quick">
-    <div class="tile"><strong>1. Suchen</strong><p>Tippe oben einen Namen oder Suchbegriff ein. Die YouTube-Suche öffnet sich in einem neuen Tab.</p></div>
-    <div class="tile"><strong>2. Video auswählen</strong><p>Kopiere den Link des gewünschten Videos und füge ihn in das Feld ein.</p></div>
-    <div class="tile"><strong>3. Anschauen</strong><p>Tippe auf „Video laden“. Das Video wird hier im BeneTube-Player abgespielt.</p></div>
+    <div class="tile"><strong>1. Suchen</strong><p>Tippe oben einen Namen oder Suchbegriff ein. Die Treffer erscheinen direkt auf BeneTube.</p></div>
+    <div class="tile"><strong>2. Video auswählen</strong><p>Tippe auf ein Video oder füge unten einen Link ein.</p></div>
+    <div class="tile"><strong>3. Anschauen</strong><p>Das Video wird hier im BeneTube-Player abgespielt.</p></div>
   </div>
-  <div class="notice">Hinweis: BeneTube ist eine eigenständige Webseite, keine offizielle YouTube-App. Die Wiedergabe nutzt den eingebetteten YouTube-Player. Manche Videos erlauben keine Einbettung oder benötigen eine Anmeldung. Für die Suche wird YouTube in einem neuen Tab geöffnet.</div>
+  <div class="notice">Hinweis: BeneTube ist eine eigenständige Webseite, keine offizielle YouTube-App. Die Wiedergabe nutzt den eingebetteten YouTube-Player. Manche Videos erlauben keine Einbettung oder benötigen eine Anmeldung.</div>
 </main>
 <script>
 const player=document.getElementById('player');
@@ -104,19 +109,45 @@ const videos=[
   ['9RhWXPcKBI8','Survive 100 Days Trapped, Win $500,000'],
   ['iogcY_4xGjo','$1 vs $1,000,000 Hotel Room!']
 ];
-videos.forEach(([id,title])=>{
+function addVideo(listId,id,title){
   const b=document.createElement('button');b.type='button';b.className='video';
   const img=document.createElement('img');img.src='https://i.ytimg.com/vi/'+id+'/mqdefault.jpg';img.alt='';img.loading='lazy';
   const t=document.createElement('span');t.textContent=title;
   b.append(img,t);
   b.addEventListener('click',()=>{urlInput.value=id;loadVideo();player.scrollIntoView({behavior:'smooth',block:'center'});});
-  document.getElementById('videoList').append(b);
-});
+  document.getElementById(listId).append(b);
+}
+videos.forEach(([id,title])=>addVideo('videoList',id,title));
 document.getElementById('loadVideo').addEventListener('click',loadVideo);
 urlInput.addEventListener('keydown',e=>{if(e.key==='Enter')loadVideo()});
-document.getElementById('searchForm').addEventListener('submit',e=>{
+// Hier den eigenen YouTube Data API v3 Schlüssel eintragen (in Google Cloud auf die eigene Website beschränken).
+const API_KEY='';
+let searchNumber=0;
+document.getElementById('searchForm').addEventListener('submit',async e=>{
   e.preventDefault();const q=document.getElementById('query').value.trim();if(!q)return;
-  window.open('https://www.youtube.com/results?search_query='+encodeURIComponent(q),'_blank','noopener');
+  const current=++searchNumber;
+  const box=document.getElementById('results'),status=document.getElementById('searchStatus'),list=document.getElementById('resultList');
+  box.hidden=false;list.textContent='';status.textContent='Suche läuft …';box.scrollIntoView({behavior:'smooth'});
+  if(!API_KEY){
+    const hits=videos.filter(v=>v[1].toLowerCase().includes(q.toLowerCase()));
+    hits.forEach(([id,title])=>addVideo('resultList',id,title));
+    status.textContent=(hits.length?'':'Nichts gefunden. ')+'Ohne API-Schlüssel wird nur in den Videos auf BeneTube gesucht.';
+    return;
+  }
+  try{
+    const params=new URLSearchParams({part:'snippet',type:'video',videoEmbeddable:'true',safeSearch:'strict',maxResults:'12',q,key:API_KEY});
+    const res=await fetch('https://www.googleapis.com/youtube/v3/search?'+params);
+    if(!res.ok)throw new Error(res.status);
+    const data=await res.json();
+    if(current!==searchNumber)return;
+    data.items.forEach(item=>{
+      const title=new DOMParser().parseFromString(item.snippet.title,'text/html').documentElement.textContent;
+      addVideo('resultList',item.id.videoId,title);
+    });
+    status.textContent=data.items.length?'':'Nichts gefunden.';
+  }catch(err){
+    if(current===searchNumber)status.textContent='Die Suche hat nicht geklappt. Prüfe den API-Schlüssel oder versuche es morgen wieder (Tageslimit).';
+  }
 });
 document.getElementById('fullscreen').addEventListener('click',()=>{
   const frame=document.getElementById('ytFrame');

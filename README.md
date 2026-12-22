@@ -5,15 +5,14 @@ Eine kleine Webseite zum Anschauen von YouTube-Videos: Link oder Video-ID einfü
 ## Funktionen
 
 - YouTube-Links (auch Shorts und Livestreams) oder Video-IDs laden
-- YouTube-Suche in einem neuen Tab öffnen
+- Suche direkt auf BeneTube (YouTube-weit mit eigenem API-Schlüssel)
 - Vollbildmodus (je nach Browser über den Knopf im Video)
 - Für Handy und Computer geeignet
 
 ## Benutzen
 
-1. Video auf YouTube suchen und den Link kopieren.
-2. Link in das Feld einfügen.
-3. Auf „Video laden“ tippen.
+1. Oben suchen und ein Video antippen.
+2. Oder einen Link einfügen und auf „Video laden“ tippen.
 
 ## Hinweis
 
