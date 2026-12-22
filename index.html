@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#111318">
-<title>BeneTube</title>
+<title>BeneRechner</title>
 <style>
 :root{color-scheme:dark;--bg:#111318;--panel:#1b1e26;--muted:#a9afbd;--red:#ff3434;--line:#2c303b}
 *{box-sizing:border-box}
@@ -40,17 +40,22 @@ a{color:#ff7777}
 .locked header,.locked main{display:none}
 #gate{display:none;min-height:100vh;place-items:center;padding:24px}
 .locked #gate{display:grid}
-#gate form{display:grid;gap:12px;width:100%;max-width:320px;text-align:center}
+.calc{width:100%;max-width:340px}
+.calc h1{text-align:center}
+#display{background:var(--panel);border:1px solid var(--line);border-radius:15px;padding:18px;margin-bottom:12px;text-align:right;font-size:34px;min-height:80px;overflow-wrap:anywhere}
+#keys{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}
+#keys button{font-size:22px;padding:18px 0;background:#292e39;touch-action:manipulation}
+#keys button.op{background:#e8901c}
+#keys button.wide{grid-column:span 2}
 </style>
 </head>
 <body class="locked">
 <div id="gate">
-  <form id="gateForm">
-    <h1>BeneTube</h1>
-    <input id="code" type="password" placeholder="Code eingeben" aria-label="Code" autocomplete="off" autocapitalize="off">
-    <button type="submit">Öffnen</button>
-    <p class="sub" id="gateMessage" role="status"></p>
-  </form>
+  <div class="calc">
+    <h1>BeneRechner</h1>
+    <div id="display" role="status">0</div>
+    <div id="keys"></div>
+  </div>
 </div>
 <header>
   <div class="logo"><span class="playmark"></span><span>BeneTube</span></div>
@@ -96,14 +101,43 @@ a{color:#ff7777}
   <div class="notice">Hinweis: BeneTube ist eine eigenständige Webseite, keine offizielle YouTube-App. Die Wiedergabe nutzt den eingebetteten YouTube-Player. Manche Videos erlauben keine Einbettung oder benötigen eine Anmeldung.</div>
 </main>
 <script>
-// Einfache Code-Abfrage. Kein echter Schutz: Der Code steht im Quelltext.
-function unlock(){document.body.classList.remove('locked');}
-try{if(sessionStorage.getItem('benetubeOpen')==='1')unlock();}catch(e){}
-document.getElementById('gateForm').addEventListener('submit',e=>{
-  e.preventDefault();
-  if(document.getElementById('code').value.trim().toLowerCase()!=='benetube'){document.getElementById('gateMessage').textContent='Falscher Code.';return;}
-  try{sessionStorage.setItem('benetubeOpen','1');}catch(e){}
-  unlock();
+// Taschenrechner als Startseite. Kein echter Schutz: Die Rechnung steht im Quelltext.
+let term='',done=false;
+const display=document.getElementById('display');
+function calculate(text){
+  const parts=text.match(/\d*\.?\d+\.?|[+\-*/]/g);
+  if(!parts||parts.join('')!==text)return 'Fehler';
+  let i=0;
+  const number=()=>{let sign=1;while(parts[i]==='-'){sign=-sign;i++;}return sign*parseFloat(parts[i++]);};
+  const product=()=>{let v=number();while(parts[i]==='*'||parts[i]==='/'){const op=parts[i++];const n=number();v=op==='*'?v*n:v/n;}return v;};
+  let value=product();
+  while(parts[i]==='+'||parts[i]==='-'){const op=parts[i++];const n=product();value=op==='+'?value+n:value-n;}
+  return i===parts.length&&Number.isFinite(value)?String(parseFloat(value.toPrecision(12))):'Fehler';
+}
+function press(key){
+  if(key==='C'){term='';done=false;}
+  else if(key==='⌫'){term=done?'':term.slice(0,-1);done=false;}
+  else if(key==='='){
+    if(term==='23+79'){term='';display.textContent='0';document.body.classList.remove('locked');document.title='BeneTube';window.scrollTo(0,0);return;}
+    if(term){term=calculate(term);done=true;}
+  }else{
+    if(term==='Fehler'||(done&&/[\d.]/.test(key)))term='';
+    done=false;term+=key;
+  }
+  display.textContent=term.replace(/\*/g,'×').replace(/\//g,'÷')||'0';
+}
+['C','⌫','/','*','7','8','9','-','4','5','6','+','1','2','3','=','0','.'].forEach(key=>{
+  const b=document.createElement('button');b.type='button';
+  b.textContent=key==='*'?'×':key==='/'?'÷':key;
+  if('/*-+='.includes(key))b.className='op';
+  if(key==='0')b.className='wide';
+  b.addEventListener('click',()=>press(key));
+  document.getElementById('keys').append(b);
+});
+document.addEventListener('keydown',e=>{
+  if(!document.body.classList.contains('locked'))return;
+  const key=e.key==='Enter'?'=':e.key==='Backspace'?'⌫':e.key===','?'.':e.key==='Escape'?'C':e.key;
+  if(/^[\d.+\-*\/=C⌫]$/.test(key)){e.preventDefault();press(key);}
 });
 const player=document.getElementById('player');
 const urlInput=document.getElementById('videoUrl');
