@@ -254,7 +254,8 @@ function showList(){
 }
 // Öffentliche Videos: ['Video-ID','Name'], werden vom Besitzer hier eingetragen.
 const publicVideos=[
-  ['D3rbtRql5Pk','Berg-Jodeln']
+  ['D3rbtRql5Pk','Berg-Jodeln'],
+  ['DEyDIqXawL8','Günter führten Wahrheit 107.000km/h']
 ];
 publicVideos.forEach(([id,name])=>addVideo('publicList',id,name));
 document.getElementById('publicStatus').textContent=publicVideos.length?'':'Noch keine öffentlichen Videos.';
