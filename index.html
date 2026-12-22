@@ -93,6 +93,13 @@ a{color:#ff7777}
     <label><input type="radio" name="target" value="public">Öffentliche Liste (alle sehen es)</label>
   </fieldset>
   <p class="sub" id="uploadMessage" role="status"></p>
+  <div class="controls"><button id="adminOpen" class="secondary" type="button">Anfragen</button></div>
+  <section id="admin" hidden>
+    <h2 class="section-title">Anfragen</h2>
+    <p class="sub" id="adminStatus" role="status"></p>
+    <div class="quick" id="requestList"></div>
+    <div class="controls"><button id="sendApproved" type="button">Freigegebene Videos kopieren</button></div>
+  </section>
   <h2 class="section-title">Öffentliche Videos</h2>
   <p class="sub" id="publicStatus" role="status"></p>
   <div class="quick" id="publicList"></div>
@@ -249,7 +256,7 @@ const publicVideos=[];
 publicVideos.forEach(([id,name])=>addVideo('publicList',id,name));
 document.getElementById('publicStatus').textContent=publicVideos.length?'':'Noch keine öffentlichen Videos.';
 async function postPublic(id,name){
-  const text=name+' – https://youtu.be/'+id;
+  const text='Video-Anfrage „'+name+'“: '+location.origin+location.pathname+'?'+new URLSearchParams({anfrage:id,name});
   try{
     if(navigator.share){await navigator.share({text});message.textContent='Wenn du es abgeschickt hast, wird das Video bald freigeschaltet.';}
     else{await navigator.clipboard.writeText(text);message.textContent='Kopiert! Schick die Nachricht an den Besitzer von BeneTube.';}
@@ -258,6 +265,59 @@ async function postPublic(id,name){
     message.textContent='Kopiere den Text unten und schick ihn an den Besitzer von BeneTube.';
   }
 }
+// Anfragen kommen als Link an und werden auf dem Gerät des Besitzers gesammelt.
+// Der Code ist kein echter Schutz, er steht im Quelltext.
+let requests=[],approved=[];
+try{
+  requests=readList(localStorage.getItem('benetubeRequests'));
+  approved=readList(localStorage.getItem('benetubeApproved'));
+}catch(e){}
+function saveRequests(){
+  try{
+    localStorage.setItem('benetubeRequests',JSON.stringify(requests));
+    localStorage.setItem('benetubeApproved',JSON.stringify(approved));
+  }catch(e){}
+}
+const query=new URLSearchParams(location.search),askId=query.get('anfrage');
+if(askId&&validId(askId)&&![...requests,...approved].some(v=>v[0]===askId)){
+  requests.push([askId,(query.get('name')||'Ohne Namen').slice(0,80)]);
+  saveRequests();
+}
+function showRequests(){
+  const list=document.getElementById('requestList');list.textContent='';
+  requests.forEach(([id,name])=>{
+    const card=document.createElement('div');card.className='tile';
+    const title=document.createElement('strong');title.textContent=name;
+    const link=document.createElement('a');link.href='https://youtu.be/'+id;link.textContent=link.href;link.target='_blank';link.rel='noopener';
+    const text=document.createElement('p');text.append(link);
+    const buttons=document.createElement('div');buttons.className='controls';
+    [['Hochladen',true],['Nicht hochladen',false]].forEach(([label,yes])=>{
+      const b=document.createElement('button');b.type='button';b.textContent=label;if(!yes)b.className='secondary';
+      b.addEventListener('click',()=>{
+        requests=requests.filter(v=>v[0]!==id);
+        if(yes)approved.push([id,name]);
+        saveRequests();showRequests();
+      });
+      buttons.append(b);
+    });
+    card.append(title,text,buttons);list.append(card);
+  });
+  document.getElementById('adminStatus').textContent=(requests.length?'':'Keine offenen Anfragen. ')+'Freigegeben: '+approved.length;
+}
+document.getElementById('adminOpen').addEventListener('click',()=>{
+  const code=prompt('Code eingeben');
+  if(code===null)return;
+  if(code.trim()!=='Bene'){alert('Falscher Code.');return;}
+  document.getElementById('admin').hidden=false;showRequests();
+});
+document.getElementById('sendApproved').addEventListener('click',async()=>{
+  const status=document.getElementById('adminStatus');
+  const waiting=approved.filter(v=>!publicVideos.some(p=>p[0]===v[0]));
+  if(!waiting.length){status.textContent='Es gibt nichts Neues zum Kopieren.';return;}
+  const text=waiting.map(([id,name])=>name+' – https://youtu.be/'+id).join('\n');
+  try{await navigator.clipboard.writeText(text);status.textContent='Kopiert! Füge den Text im Chat mit Claude ein.';}
+  catch(e){prompt('Kopiere diesen Text:',text);}
+});
 document.getElementById('upload').addEventListener('click',()=>{
   const id=getId(urlInput.value);
   if(!id||!validId(id)){alert('Füge zuerst links einen gültigen YouTube-Link ein.');return;}
