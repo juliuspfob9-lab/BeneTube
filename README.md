@@ -9,11 +9,10 @@ Eine kleine Webseite zum Anschauen von YouTube-Videos: Link oder Video-ID einfü
 - Vollbildmodus (je nach Browser über den Knopf im Video)
 - Für Handy und Computer geeignet
 
-## Videos hochladen (nur Besitzer)
+## Videos hochladen und teilen
 
 1. YouTube-Link einfügen und „Hochladen“ tippen.
-2. Nur beim ersten Mal den Upload-Schlüssel (GitHub-Token mit „Issues: Read and write“ nur für dieses Repository).
-3. Zum Entfernen das Issue auf GitHub schließen.
+2. „Liste mit Freunden teilen“ tippen und den Link verschicken.
 
 ## Benutzen
 

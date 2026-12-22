@@ -66,14 +66,12 @@ a{color:#ff7777}
     <p class="sub" id="searchStatus" role="status"></p>
     <div class="quick" id="resultList"></div>
   </section>
-  <form id="uploadForm" class="tile" hidden>
-    <div id="keyRow"><p>Nur einmal auf deinem Gerät: dein geheimer Upload-Schlüssel.</p><input id="uploadKey" type="password" placeholder="Upload-Schlüssel" aria-label="Upload-Schlüssel" autocomplete="off"></div>
-    <div class="controls"><button type="submit">Jetzt hochladen</button></div>
-  </form>
   <p class="sub" id="uploadMessage" role="status"></p>
-  <h2 class="section-title">Hochgeladene Videos</h2>
-  <p class="sub" id="uploadStatus" role="status">Wird geladen …</p>
+  <h2 class="section-title">Meine Videos</h2>
+  <p class="sub" id="uploadStatus" role="status"></p>
   <div class="quick" id="uploadList"></div>
+  <div class="controls"><button id="share" class="secondary" type="button">Liste mit Freunden teilen</button></div>
+  <input id="shareLink" type="text" readonly hidden aria-label="Link zum Teilen">
   <h2 class="section-title">MrBeast Videos</h2>
   <div class="quick" id="videoList"></div>
   <h2 class="section-title">So funktioniert's</h2>
@@ -158,59 +156,35 @@ document.getElementById('searchForm').addEventListener('submit',async e=>{
     if(current===searchNumber)status.textContent='Die Suche hat nicht geklappt. Prüfe den API-Schlüssel oder versuche es morgen wieder (Tageslimit).';
   }
 });
-// Hochgeladene Videos sind offene GitHub-Issues, die der Besitzer selbst erstellt hat.
-const OWNER='juliuspfob9-lab',REPO='BeneTube';
-const uploadForm=document.getElementById('uploadForm'),uploadMessage=document.getElementById('uploadMessage');
-const keyRow=document.getElementById('keyRow'),keyInput=document.getElementById('uploadKey');
-// Der Schlüssel bleibt nur im Browser des Besitzers und gehört nie in diese Datei.
-let token='';
-try{token=localStorage.getItem('benetubeKey')||'';}catch(e){}
-function setToken(value){
-  token=value;
-  try{value?localStorage.setItem('benetubeKey',value):localStorage.removeItem('benetubeKey');}catch(e){}
+// Die Liste wird auf diesem Gerät gespeichert. Freunde bekommen sie über den geteilten Link.
+const message=document.getElementById('uploadMessage');
+const validId=id=>/^[\w-]{11}$/.test(id);
+function readList(text){return (text||'').split(',').filter(validId);}
+const shared=readList(new URLSearchParams(location.search).get('list'));
+let saved=[];
+try{localStorage.removeItem('benetubeKey');saved=readList(localStorage.getItem('benetubeList'));}catch(e){}
+let myList=shared.length?shared:saved;
+function showList(){
+  document.getElementById('uploadList').textContent='';
+  myList.forEach((id,i)=>addVideo('uploadList',id,'Video '+(i+1)));
+  document.getElementById('uploadStatus').textContent=myList.length?'':'Noch keine Videos hochgeladen.';
 }
-let uploadId=null,button_busy=false;
 document.getElementById('upload').addEventListener('click',()=>{
   const id=getId(urlInput.value);
-  if(!id||!/^[\w-]{11}$/.test(id)){alert('Füge zuerst links einen gültigen YouTube-Link ein.');return;}
-  uploadId=id;uploadMessage.textContent='';keyRow.hidden=!!token;uploadForm.hidden=!!token;
-  if(token)uploadForm.requestSubmit();else keyInput.focus();
+  if(!id||!validId(id)){alert('Füge zuerst links einen gültigen YouTube-Link ein.');return;}
+  if(!myList.includes(id))myList=[...myList,id];
+  try{localStorage.setItem('benetubeList',myList.join(','));}catch(e){}
+  showList();urlInput.value='';document.getElementById('shareLink').hidden=true;
+  message.textContent='Hinzugefügt! Tippe unten auf „Liste mit Freunden teilen“.';
 });
-uploadForm.addEventListener('submit',async e=>{
-  e.preventDefault();
-  const title='Video vom '+new Date().toLocaleDateString('de-DE');
-  const key=token||keyInput.value.trim();
-  if(!key){uploadMessage.textContent='Bitte gib den Upload-Schlüssel ein.';return;}
-  if(button_busy)return;
-  button_busy=true;const button=uploadForm.querySelector('button');button.disabled=true;uploadMessage.textContent='Wird hochgeladen …';
-  try{
-    const res=await fetch('https://api.github.com/repos/'+OWNER+'/'+REPO+'/issues',{method:'POST',headers:{Authorization:'Bearer '+key,Accept:'application/vnd.github+json'},body:JSON.stringify({title,body:'https://youtu.be/'+uploadId})});
-    if(res.status===401||res.status===403){setToken('');keyRow.hidden=false;}
-    if(!res.ok)throw new Error(res.status);
-    setToken(key);keyInput.value='';uploadForm.reset();uploadForm.hidden=true;
-    addVideo('uploadList',uploadId,title);
-    document.getElementById('uploadStatus').textContent='';
-    uploadMessage.textContent='Hochgeladen!';
-  }catch(err){
-    uploadMessage.textContent='Das Hochladen hat nicht geklappt. Prüfe den Schlüssel und das Internet.';
-  }finally{button.disabled=false;button_busy=false;}
+document.getElementById('share').addEventListener('click',async()=>{
+  if(!myList.length){message.textContent='Lade zuerst ein Video hoch.';return;}
+  const link=location.origin+location.pathname+'?list='+myList.join(',');
+  const field=document.getElementById('shareLink');field.value=link;field.hidden=false;field.select();
+  try{await navigator.clipboard.writeText(link);message.textContent='Link kopiert! Schick ihn deinen Freunden.';}
+  catch(e){message.textContent='Kopiere den Link unten und schick ihn deinen Freunden.';}
 });
-async function loadUploads(){
-  const status=document.getElementById('uploadStatus');
-  try{
-    const res=await fetch('https://api.github.com/repos/'+OWNER+'/'+REPO+'/issues?state=open&per_page=100&creator='+OWNER);
-    if(!res.ok)throw new Error(res.status);
-    let count=0;
-    (await res.json()).forEach(issue=>{
-      const id=(issue.body||'').split(/\s+/).map(getId).find(x=>x&&/^[\w-]{11}$/.test(x));
-      if(id){addVideo('uploadList',id,issue.title);count++;}
-    });
-    status.textContent=count?'':'Noch keine Videos hochgeladen.';
-  }catch(err){
-    status.textContent='Die Videos konnten gerade nicht geladen werden. Versuche es später noch einmal.';
-  }
-}
-loadUploads();
+showList();
 document.getElementById('fullscreen').addEventListener('click',()=>{
   const frame=document.getElementById('ytFrame');
   if(frame&&frame.requestFullscreen)frame.requestFullscreen();
