@@ -49,6 +49,7 @@ a{color:#ff7777}
 #keys button.wide{grid-column:span 2}
 .choice{display:flex;flex-wrap:wrap;gap:16px;border:0;padding:0;margin:0 0 14px}
 .choice input{width:auto;margin-right:6px}
+#publicList .video span{display:none}
 </style>
 </head>
 <body class="locked">
@@ -187,7 +188,8 @@ function addVideo(listId,id,title){
   const img=document.createElement('img');img.src='https://i.ytimg.com/vi/'+id+'/mqdefault.jpg';img.alt='';img.loading='lazy';
   const t=document.createElement('span');t.textContent=title;
   b.append(img,t);
-  b.addEventListener('click',()=>{urlInput.value=id;loadVideo();player.scrollIntoView({behavior:'smooth',block:'center'});});
+  if(listId==='publicList'){img.alt=title;b.title=title;}
+  b.addEventListener('click',()=>{urlInput.value='https://youtu.be/'+id;loadVideo();player.scrollIntoView({behavior:'smooth',block:'center'});});
   document.getElementById(listId).append(b);
 }
 videos.forEach(([id,title])=>addVideo('videoList',id,title));
