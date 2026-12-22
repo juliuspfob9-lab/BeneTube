@@ -102,6 +102,10 @@ main{padding-bottom:90px}
   <section id="admin" hidden>
     <h2 class="section-title">Anfragen</h2>
     <p class="sub" id="adminStatus" role="status"></p>
+    <div class="controls">
+      <button id="makeStamp" type="button">Stempel erstellen</button>
+      <input id="stampText" type="text" readonly hidden aria-label="Stempel-Text">
+    </div>
     <div class="quick" id="requestList"></div>
       </section>
   <h2 class="section-title">Öffentliche Videos</h2>
@@ -331,10 +335,15 @@ async function showRequests(){
     if(!res.ok)throw new Error(res.status);
     rows=parseCsv(await res.text()).slice(1);
   }catch(e){status.textContent='Die Anfragen konnten nicht geladen werden. Versuche es gleich noch einmal.';return;}
+  const approved=new Set(publicVideos.map(v=>v[0]));
+  for(const [time,name='',address,ok] of rows){
+    const id=getId(address||'');
+    if(id&&(isApproved(ok)||await isStamped(id,name,address)))approved.add(id);
+  }
   list.textContent='';
-  rows.forEach(([time,name,address,ok])=>{
+  rows.forEach(([time,name,address])=>{
     const id=getId(address||''),key=time+'|'+id;
-    if(!id||!validId(id)||hidden.includes(key)||isApproved(ok)||publicVideos.some(v=>v[0]===id))return;
+    if(!id||!validId(id)||hidden.includes(key)||approved.has(id)||(address||'').includes('#ok='))return;
     name=(name||'Ohne Namen').slice(0,80);
     const url='https://youtu.be/'+id;
     const card=document.createElement('div');card.className='tile';
@@ -355,7 +364,18 @@ async function showRequests(){
       card.remove();
       if(!list.children.length)status.textContent='Keine offenen Anfragen.';
     });
-    buttons.append(copy,remove);card.append(title,text,buttons);list.append(card);
+    const accept=document.createElement('button');accept.type='button';accept.textContent='Annehmen';
+    accept.addEventListener('click',async()=>{
+      accept.disabled=true;
+      try{
+        await approve(id,name);
+        card.remove();status.textContent='Zusage geschickt. In ein paar Minuten ist das Video öffentlich.';
+      }catch(e){
+        accept.disabled=false;
+        status.textContent=e.message==='Stempel'?'Der Stempel dieses Geräts ist noch nicht eingetragen.':'Das hat nicht geklappt. Prüfe das Internet.';
+      }
+    });
+    buttons.append(accept,copy,remove);card.append(title,text,buttons);list.append(card);
   });
   status.textContent=list.children.length?'':'Keine offenen Anfragen.';
 }
@@ -368,20 +388,64 @@ document.getElementById('teacher').addEventListener('click',()=>{
   document.title='BeneRechner';
   window.scrollTo(0,0);
 });
-// Zeilen mit "ja" in Spalte D der Google-Tabelle sind angenommen und damit öffentlich.
+// Digitaler Stempel: Der geheime Teil bleibt auf dem Gerät des Besitzers, hier steht nur der öffentliche.
+const STAMP='';
+const ecdsa={name:'ECDSA',namedCurve:'P-256'},signing={name:'ECDSA',hash:'SHA-256'};
+const toText=buffer=>btoa(String.fromCharCode(...new Uint8Array(buffer))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
+const toBytes=text=>Uint8Array.from(atob(text.replace(/-/g,'+').replace(/_/g,'/')),c=>c.charCodeAt(0));
+const signedData=(id,name)=>new TextEncoder().encode(id+'\n'+name);
+let stamp=null;
+try{stamp=JSON.parse(localStorage.getItem('benetubeStamp'));}catch(e){}
+function showStamp(){
+  const field=document.getElementById('stampText'),button=document.getElementById('makeStamp');
+  field.hidden=!stamp;field.value=stamp?'Stempel: '+stamp.x+'.'+stamp.y:'';
+  button.textContent=stamp?'Stempel-Text kopieren':'Stempel erstellen';
+}
+document.getElementById('makeStamp').addEventListener('click',async()=>{
+  const status=document.getElementById('adminStatus');
+  if(!stamp){
+    const pair=await crypto.subtle.generateKey(ecdsa,true,['sign','verify']);
+    const jwk=await crypto.subtle.exportKey('jwk',pair.privateKey);
+    try{localStorage.setItem('benetubeStamp',JSON.stringify(jwk));}
+    catch(e){status.textContent='Dieses Gerät kann den Stempel nicht speichern. Öffne BeneTube in einem normalen Tab.';return;}
+    stamp=jwk;showStamp();
+  }
+  try{await navigator.clipboard.writeText(document.getElementById('stampText').value);status.textContent='Kopiert! Füge den Text im Chat mit Claude ein.';}
+  catch(e){document.getElementById('stampText').select();status.textContent='Kopiere den Text im Feld und füge ihn im Chat mit Claude ein.';}
+});
+showStamp();
+// Zusagen haben die Form: Name "OK ...", Link mit "#ok=Unterschrift".
+async function isStamped(id,name,address){
+  const signature=(address||'').split('#ok=')[1];
+  if(!STAMP||!signature||!name.startsWith('OK '))return false;
+  try{
+    const [x,y]=STAMP.split('.');
+    const key=await crypto.subtle.importKey('jwk',{kty:'EC',crv:'P-256',x,y},ecdsa,false,['verify']);
+    return await crypto.subtle.verify(signing,key,toBytes(signature),signedData(id,name.slice(3)));
+  }catch(e){return false;}
+}
+async function approve(id,name){
+  if(!stamp||stamp.x+'.'+stamp.y!==STAMP)throw new Error('Stempel');
+  const key=await crypto.subtle.importKey('jwk',stamp,ecdsa,false,['sign']);
+  const signature=toText(await crypto.subtle.sign(signing,key,signedData(id,name)));
+  await fetch(FORM_URL,{method:'POST',mode:'no-cors',body:new URLSearchParams({'entry.1323639852':'OK '+name,'entry.1399524581':'https://youtu.be/'+id+'#ok='+signature})});
+}
+// Zeilen mit gültigem Stempel oder "ja" in Spalte D sind öffentlich.
 const isApproved=cell=>['ja','true'].includes((cell||'').trim().toLowerCase());
 async function loadApproved(){
   try{
     const res=await fetch(SHEET_URL,{cache:'no-store'});
     if(!res.ok)return;
     const known=new Set(publicVideos.map(v=>v[0]));
-    parseCsv(await res.text()).slice(1).forEach(([time,name,address,ok])=>{
+    for(const [time,name='',address,ok] of parseCsv(await res.text()).slice(1)){
       const id=getId(address||'');
-      if(!isApproved(ok)||!id||!validId(id)||known.has(id))return;
+      if(!id||!validId(id)||known.has(id))continue;
+      const stamped=await isStamped(id,name,address);
+      if(!stamped&&!isApproved(ok))continue;
       known.add(id);
-      addVideo('publicList',id,(name||'Ohne Namen').slice(0,80));
+      addVideo('publicList',id,(stamped?name.slice(3):name||'Ohne Namen').slice(0,80));
       document.getElementById('publicStatus').textContent='';
-    });
+    }
   }catch(e){}
 }
 loadApproved();
