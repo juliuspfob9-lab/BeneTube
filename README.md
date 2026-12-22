@@ -11,7 +11,7 @@ Eine kleine Webseite zum Anschauen von YouTube-Videos: Link oder Video-ID einfü
 
 ## Videos hochladen und teilen
 
-1. YouTube-Link einfügen und „Hochladen“ tippen.
+1. Namen und YouTube-Link eingeben und „Hochladen“ tippen.
 2. „Liste mit Freunden teilen“ tippen und den Link verschicken.
 
 ## Benutzen

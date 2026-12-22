@@ -68,6 +68,7 @@ a{color:#ff7777}
     </div>
   </div>
   <div class="controls">
+    <input id="videoName" type="text" maxlength="80" placeholder="Name des Videos (zum Hochladen)" aria-label="Name des Videos">
     <input id="videoUrl" type="url" placeholder="YouTube-Link oder Video-ID einfügen" aria-label="YouTube-Link oder Video-ID">
     <button id="loadVideo" type="button">Video laden</button>
     <button id="fullscreen" class="secondary" type="button">Vollbild</button>
@@ -180,27 +181,36 @@ document.getElementById('searchForm').addEventListener('submit',async e=>{
 // Die Liste wird auf diesem Gerät gespeichert. Freunde bekommen sie über den geteilten Link.
 const message=document.getElementById('uploadMessage');
 const validId=id=>/^[\w-]{11}$/.test(id);
-function readList(text){return (text||'').split(',').filter(validId);}
+// Einträge sind [Video-ID, Name]. Alte Listen mit nur IDs funktionieren weiter.
+function readList(text){
+  if(!text)return [];
+  try{
+    const data=JSON.parse(text);
+    return data.filter(v=>Array.isArray(v)&&validId(v[0])).map(v=>[v[0],String(v[1]).slice(0,80)]);
+  }catch(e){return text.split(',').filter(validId).map((id,n)=>[id,'Video '+(n+1)]);}
+}
 const shared=readList(new URLSearchParams(location.search).get('list'));
 let saved=[];
 try{localStorage.removeItem('benetubeKey');saved=readList(localStorage.getItem('benetubeList'));}catch(e){}
 let myList=shared.length?shared:saved;
 function showList(){
   document.getElementById('uploadList').textContent='';
-  myList.forEach((id,i)=>addVideo('uploadList',id,'Video '+(i+1)));
+  myList.forEach(([id,name])=>addVideo('uploadList',id,name));
   document.getElementById('uploadStatus').textContent=myList.length?'':'Noch keine Videos hochgeladen.';
 }
 document.getElementById('upload').addEventListener('click',()=>{
   const id=getId(urlInput.value);
   if(!id||!validId(id)){alert('Füge zuerst links einen gültigen YouTube-Link ein.');return;}
-  if(!myList.includes(id))myList=[...myList,id];
-  try{localStorage.setItem('benetubeList',myList.join(','));}catch(e){}
-  showList();urlInput.value='';document.getElementById('shareLink').hidden=true;
+  const name=document.getElementById('videoName').value.trim();
+  if(!name){alert('Bitte gib zuerst den Namen des Videos ein.');document.getElementById('videoName').focus();return;}
+  myList=[...myList.filter(v=>v[0]!==id),[id,name]];
+  try{localStorage.setItem('benetubeList',JSON.stringify(myList));}catch(e){}
+  showList();urlInput.value='';document.getElementById('videoName').value='';document.getElementById('shareLink').hidden=true;
   message.textContent='Hinzugefügt! Tippe unten auf „Liste mit Freunden teilen“.';
 });
 document.getElementById('share').addEventListener('click',async()=>{
   if(!myList.length){message.textContent='Lade zuerst ein Video hoch.';return;}
-  const link=location.origin+location.pathname+'?list='+myList.join(',');
+  const link=location.origin+location.pathname+'?'+new URLSearchParams({list:JSON.stringify(myList)});
   const field=document.getElementById('shareLink');field.value=link;field.hidden=false;field.select();
   try{await navigator.clipboard.writeText(link);message.textContent='Link kopiert! Schick ihn deinen Freunden.';}
   catch(e){message.textContent='Kopiere den Link unten und schick ihn deinen Freunden.';}
