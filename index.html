@@ -253,7 +253,9 @@ function showList(){
   document.getElementById('uploadStatus').textContent=myList.length?'':'Noch keine Videos hochgeladen.';
 }
 // Öffentliche Videos: ['Video-ID','Name'], werden vom Besitzer hier eingetragen.
-const publicVideos=[];
+const publicVideos=[
+  ['D3rbtRql5Pk','Berg-Jodeln']
+];
 publicVideos.forEach(([id,name])=>addVideo('publicList',id,name));
 document.getElementById('publicStatus').textContent=publicVideos.length?'':'Noch keine öffentlichen Videos.';
 // Anfragen gehen an ein Google-Formular. Die Antworten werden als CSV gelesen.
