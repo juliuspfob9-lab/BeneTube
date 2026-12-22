@@ -92,16 +92,15 @@ main{padding-bottom:90px}
   <fieldset class="choice">
     <legend>Wohin soll das Video?</legend>
     <label><input type="radio" name="target" value="mine">Meine Liste</label>
-    <label><input type="radio" name="target" value="public">Öffentliche Liste (alle sehen es)</label>
+    <label><input type="radio" name="target" value="public">Anfrage (für die öffentliche Liste)</label>
   </fieldset>
   <p class="sub" id="uploadMessage" role="status"></p>
-  <button id="adminOpen" class="secondary" type="button">Anfragen</button>
+  <button id="adminOpen" class="secondary" type="button">OP</button>
   <section id="admin" hidden>
     <h2 class="section-title">Anfragen</h2>
     <p class="sub" id="adminStatus" role="status"></p>
     <div class="quick" id="requestList"></div>
-    <div class="controls"><button id="sendApproved" type="button">Freigegebene Videos kopieren</button></div>
-  </section>
+      </section>
   <h2 class="section-title">Öffentliche Videos</h2>
   <p class="sub" id="publicStatus" role="status"></p>
   <div class="quick" id="publicList"></div>
@@ -257,54 +256,55 @@ function showList(){
 const publicVideos=[];
 publicVideos.forEach(([id,name])=>addVideo('publicList',id,name));
 document.getElementById('publicStatus').textContent=publicVideos.length?'':'Noch keine öffentlichen Videos.';
+// Speichert die Anfrage auf diesem Gerät und öffnet das Teilen, damit sie beim Besitzer ankommt.
 async function postPublic(id,name){
+  if(!requests.some(v=>v[0]===id)){requests.push([id,name]);saveRequests();}
+  if(!document.getElementById('admin').hidden)showRequests();
   const text='Video-Anfrage „'+name+'“: '+location.origin+location.pathname+'?'+new URLSearchParams({anfrage:id,name});
   try{
-    if(navigator.share){await navigator.share({text});message.textContent='Wenn du es abgeschickt hast, wird das Video bald freigeschaltet.';}
-    else{await navigator.clipboard.writeText(text);message.textContent='Kopiert! Schick die Nachricht an den Besitzer von BeneTube.';}
+    if(navigator.share)await navigator.share({text});
+    else{await navigator.clipboard.writeText(text);message.textContent='Anfrage kopiert. Schick sie noch an den Besitzer von BeneTube.';return;}
+    message.textContent='Anfrage wurde geschickt.';
   }catch(e){
     const field=document.getElementById('shareLink');field.value=text;field.hidden=false;field.select();
-    message.textContent='Kopiere den Text unten und schick ihn an den Besitzer von BeneTube.';
+    message.textContent='Noch nicht geschickt. Kopiere den Text unten und schick ihn an den Besitzer.';
   }
 }
 // Anfragen kommen als Link an und werden auf dem Gerät des Besitzers gesammelt.
 // Der Code ist kein echter Schutz, er steht im Quelltext.
-let requests=[],approved=[];
-try{
-  requests=readList(localStorage.getItem('benetubeRequests'));
-  approved=readList(localStorage.getItem('benetubeApproved'));
-}catch(e){}
+let requests=[];
+try{requests=readList(localStorage.getItem('benetubeRequests'));}catch(e){}
 function saveRequests(){
-  try{
-    localStorage.setItem('benetubeRequests',JSON.stringify(requests));
-    localStorage.setItem('benetubeApproved',JSON.stringify(approved));
-  }catch(e){}
+  try{localStorage.setItem('benetubeRequests',JSON.stringify(requests));}catch(e){}
 }
 const query=new URLSearchParams(location.search),askId=query.get('anfrage');
-if(askId&&validId(askId)&&![...requests,...approved].some(v=>v[0]===askId)){
+if(askId&&validId(askId)&&!requests.some(v=>v[0]===askId)&&!publicVideos.some(v=>v[0]===askId)){
   requests.push([askId,(query.get('name')||'Ohne Namen').slice(0,80)]);
   saveRequests();
 }
 function showRequests(){
   const list=document.getElementById('requestList');list.textContent='';
+  const status=document.getElementById('adminStatus');
   requests.forEach(([id,name])=>{
+    const url='https://youtu.be/'+id;
     const card=document.createElement('div');card.className='tile';
     const title=document.createElement('strong');title.textContent=name;
-    const link=document.createElement('a');link.href='https://youtu.be/'+id;link.textContent=link.href;link.target='_blank';link.rel='noopener';
+    const link=document.createElement('a');link.href=url;link.textContent=url;link.target='_blank';link.rel='noopener';
     const text=document.createElement('p');text.append(link);
     const buttons=document.createElement('div');buttons.className='controls';
-    [['Hochladen',true],['Nicht hochladen',false]].forEach(([label,yes])=>{
-      const b=document.createElement('button');b.type='button';b.textContent=label;if(!yes)b.className='secondary';
-      b.addEventListener('click',()=>{
-        requests=requests.filter(v=>v[0]!==id);
-        if(yes)approved.push([id,name]);
-        saveRequests();showRequests();
-      });
-      buttons.append(b);
+    const copy=document.createElement('button');copy.type='button';copy.textContent='Link kopieren';
+    copy.addEventListener('click',async()=>{
+      try{await navigator.clipboard.writeText(name+' – '+url);status.textContent='Kopiert!';}
+      catch(e){prompt('Kopiere diesen Text:',name+' – '+url);}
     });
-    card.append(title,text,buttons);list.append(card);
+    const remove=document.createElement('button');remove.type='button';remove.textContent='Löschen';remove.className='secondary';
+    remove.addEventListener('click',()=>{
+      if(!confirm('„'+name+'“ aus der Anfrageliste löschen?'))return;
+      requests=requests.filter(v=>v[0]!==id);saveRequests();showRequests();
+    });
+    buttons.append(copy,remove);card.append(title,text,buttons);list.append(card);
   });
-  document.getElementById('adminStatus').textContent=(requests.length?'':'Keine offenen Anfragen. ')+'Freigegeben: '+approved.length;
+  status.textContent=requests.length?'':'Keine offenen Anfragen.';
 }
 document.getElementById('adminOpen').addEventListener('click',()=>{
   const code=prompt('Code eingeben');
@@ -313,21 +313,17 @@ document.getElementById('adminOpen').addEventListener('click',()=>{
   document.getElementById('admin').hidden=false;showRequests();
   document.getElementById('admin').scrollIntoView({behavior:'smooth'});
 });
-document.getElementById('sendApproved').addEventListener('click',async()=>{
-  const status=document.getElementById('adminStatus');
-  const waiting=approved.filter(v=>!publicVideos.some(p=>p[0]===v[0]));
-  if(!waiting.length){status.textContent='Es gibt nichts Neues zum Kopieren.';return;}
-  const text=waiting.map(([id,name])=>name+' – https://youtu.be/'+id).join('\n');
-  try{await navigator.clipboard.writeText(text);status.textContent='Kopiert! Füge den Text im Chat mit Claude ein.';}
-  catch(e){prompt('Kopiere diesen Text:',text);}
-});
+document.querySelectorAll('input[name="target"]').forEach(r=>r.addEventListener('change',()=>{
+  document.getElementById('upload').textContent=r.value==='public'?'Anfragen':'Hochladen';
+  message.textContent='';
+}));
 document.getElementById('upload').addEventListener('click',()=>{
   const id=getId(urlInput.value);
   if(!id||!validId(id)){alert('Füge zuerst links einen gültigen YouTube-Link ein.');return;}
   const name=document.getElementById('videoName').value.trim();
   if(!name){alert('Bitte gib zuerst den Namen des Videos ein.');document.getElementById('videoName').focus();return;}
   const target=document.querySelector('input[name="target"]:checked')?.value;
-  if(!target){alert('Bitte wähle aus: Meine Liste oder Öffentliche Liste.');return;}
+  if(!target){alert('Bitte wähle aus: Meine Liste oder Anfrage.');return;}
   if(target==='public'){postPublic(id,name);return;}
   myList=[...myList.filter(v=>v[0]!==id),[id,name]];
   try{localStorage.setItem('benetubeList',JSON.stringify(myList));}catch(e){}
