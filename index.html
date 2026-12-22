@@ -52,6 +52,8 @@ a{color:#ff7777}
 #publicList .video span{display:none}
 #adminOpen{position:fixed;right:max(12px,env(safe-area-inset-right));bottom:max(12px,env(safe-area-inset-bottom));z-index:6}
 main{padding-bottom:90px}
+.mine{display:flex;flex-direction:column;gap:8px}
+.mine .video{flex:1}
 </style>
 </head>
 <body class="locked">
@@ -249,7 +251,21 @@ try{localStorage.removeItem('benetubeKey');saved=readList(localStorage.getItem('
 let myList=shared.length?shared:saved;
 function showList(){
   document.getElementById('uploadList').textContent='';
-  myList.forEach(([id,name])=>addVideo('uploadList',id,name));
+  myList.forEach(([id,name])=>{
+    addVideo('uploadList',id,name);
+    // In einer geteilten Liste gibt es keinen Löschen-Knopf, damit die eigene Liste nicht überschrieben wird.
+    if(shared.length)return;
+    const list=document.getElementById('uploadList'),card=document.createElement('div');card.className='mine';
+    const remove=document.createElement('button');remove.type='button';remove.className='secondary';remove.textContent='Löschen';
+    remove.addEventListener('click',()=>{
+      if(!confirm('„'+name+'“ aus deiner Liste löschen?'))return;
+      myList=myList.filter(v=>v[0]!==id);
+      try{localStorage.setItem('benetubeList',JSON.stringify(myList));}catch(e){}
+      document.getElementById('shareLink').hidden=true;message.textContent='';
+      showList();
+    });
+    card.append(list.lastElementChild,remove);list.append(card);
+  });
   document.getElementById('uploadStatus').textContent=myList.length?'':'Noch keine Videos hochgeladen.';
 }
 // Öffentliche Videos: ['Video-ID','Name'], werden vom Besitzer hier eingetragen.
