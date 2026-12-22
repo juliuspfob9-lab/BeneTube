@@ -47,6 +47,8 @@ a{color:#ff7777}
 #keys button{font-size:22px;padding:18px 0;background:#292e39;touch-action:manipulation}
 #keys button.op{background:#e8901c}
 #keys button.wide{grid-column:span 2}
+.choice{display:flex;flex-wrap:wrap;gap:16px;border:0;padding:0;margin:0 0 14px}
+.choice input{width:auto;margin-right:6px}
 </style>
 </head>
 <body class="locked">
@@ -84,7 +86,15 @@ a{color:#ff7777}
     <p class="sub" id="searchStatus" role="status"></p>
     <div class="quick" id="resultList"></div>
   </section>
+  <fieldset class="choice">
+    <legend>Wohin soll das Video?</legend>
+    <label><input type="radio" name="target" value="mine">Meine Liste</label>
+    <label><input type="radio" name="target" value="public">Öffentliche Liste (alle sehen es)</label>
+  </fieldset>
   <p class="sub" id="uploadMessage" role="status"></p>
+  <h2 class="section-title">Öffentliche Videos</h2>
+  <p class="sub" id="publicStatus" role="status"></p>
+  <div class="quick" id="publicList"></div>
   <h2 class="section-title">Meine Videos</h2>
   <p class="sub" id="uploadStatus" role="status"></p>
   <div class="quick" id="uploadList"></div>
@@ -232,11 +242,47 @@ function showList(){
   myList.forEach(([id,name])=>addVideo('uploadList',id,name));
   document.getElementById('uploadStatus').textContent=myList.length?'':'Noch keine Videos hochgeladen.';
 }
+// Projekt-ID aus Firebase hier eintragen (Cloud Firestore, Sammlung "videos").
+const PROJECT_ID='';
+const publicUrl='https://firestore.googleapis.com/v1/projects/'+PROJECT_ID+'/databases/(default)/documents/videos';
+async function loadPublic(){
+  const status=document.getElementById('publicStatus'),list=document.getElementById('publicList');
+  if(!PROJECT_ID){status.textContent='Die öffentliche Liste ist noch nicht eingerichtet.';return;}
+  try{
+    const res=await fetch(publicUrl+'?pageSize=100&orderBy=created%20desc');
+    if(!res.ok)throw new Error(res.status);
+    const docs=(await res.json()).documents||[];
+    list.textContent='';
+    docs.forEach(d=>{
+      const id=d.fields?.id?.stringValue,name=d.fields?.name?.stringValue;
+      if(validId(id)&&name)addVideo('publicList',id,name.slice(0,80));
+    });
+    status.textContent=list.children.length?'':'Noch keine öffentlichen Videos.';
+  }catch(err){status.textContent='Die öffentliche Liste konnte nicht geladen werden.';}
+}
+loadPublic();
+let posting=false;
+async function postPublic(id,name){
+  if(!PROJECT_ID){message.textContent='Die öffentliche Liste ist noch nicht eingerichtet.';return;}
+  if(posting)return;
+  posting=true;message.textContent='Wird hochgeladen …';
+  try{
+    const res=await fetch(publicUrl,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({fields:{id:{stringValue:id},name:{stringValue:name},created:{timestampValue:new Date().toISOString()}}})});
+    if(!res.ok)throw new Error(res.status);
+    urlInput.value='';document.getElementById('videoName').value='';
+    message.textContent='Öffentlich hochgeladen!';
+    await loadPublic();
+  }catch(err){message.textContent='Das Hochladen hat nicht geklappt.';}
+  finally{posting=false;}
+}
 document.getElementById('upload').addEventListener('click',()=>{
   const id=getId(urlInput.value);
   if(!id||!validId(id)){alert('Füge zuerst links einen gültigen YouTube-Link ein.');return;}
   const name=document.getElementById('videoName').value.trim();
   if(!name){alert('Bitte gib zuerst den Namen des Videos ein.');document.getElementById('videoName').focus();return;}
+  const target=document.querySelector('input[name="target"]:checked')?.value;
+  if(!target){alert('Bitte wähle aus: Meine Liste oder Öffentliche Liste.');return;}
+  if(target==='public'){postPublic(id,name);return;}
   myList=[...myList.filter(v=>v[0]!==id),[id,name]];
   try{localStorage.setItem('benetubeList',JSON.stringify(myList));}catch(e){}
   showList();urlInput.value='';document.getElementById('videoName').value='';document.getElementById('shareLink').hidden=true;
