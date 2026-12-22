@@ -59,12 +59,16 @@ a{color:#ff7777}
     <input id="videoUrl" type="url" placeholder="YouTube-Link oder Video-ID einfügen" aria-label="YouTube-Link oder Video-ID">
     <button id="loadVideo" type="button">Video laden</button>
     <button id="fullscreen" class="secondary" type="button">Vollbild</button>
+    <button id="upload" class="secondary" type="button">Hochladen</button>
   </div>
   <section id="results" hidden>
     <h2 class="section-title">Suchergebnisse</h2>
     <p class="sub" id="searchStatus" role="status"></p>
     <div class="quick" id="resultList"></div>
   </section>
+  <h2 class="section-title">Hochgeladene Videos</h2>
+  <p class="sub" id="uploadStatus" role="status">Wird geladen …</p>
+  <div class="quick" id="uploadList"></div>
   <h2 class="section-title">MrBeast Videos</h2>
   <div class="quick" id="videoList"></div>
   <h2 class="section-title">So funktioniert's</h2>
@@ -149,6 +153,30 @@ document.getElementById('searchForm').addEventListener('submit',async e=>{
     if(current===searchNumber)status.textContent='Die Suche hat nicht geklappt. Prüfe den API-Schlüssel oder versuche es morgen wieder (Tageslimit).';
   }
 });
+// Hochgeladene Videos sind offene GitHub-Issues, die der Besitzer selbst erstellt hat.
+const OWNER='juliuspfob9-lab',REPO='BeneTube';
+document.getElementById('upload').addEventListener('click',()=>{
+  const id=getId(urlInput.value);
+  if(!id||!/^[\w-]{11}$/.test(id)){alert('Füge zuerst links einen gültigen YouTube-Link ein.');return;}
+  const params=new URLSearchParams({title:'Mein Video',body:'https://youtu.be/'+id});
+  window.open('https://github.com/'+OWNER+'/'+REPO+'/issues/new?'+params,'_blank','noopener');
+});
+async function loadUploads(){
+  const status=document.getElementById('uploadStatus');
+  try{
+    const res=await fetch('https://api.github.com/repos/'+OWNER+'/'+REPO+'/issues?state=open&per_page=100&creator='+OWNER);
+    if(!res.ok)throw new Error(res.status);
+    let count=0;
+    (await res.json()).forEach(issue=>{
+      const id=(issue.body||'').split(/\s+/).map(getId).find(x=>x&&/^[\w-]{11}$/.test(x));
+      if(id){addVideo('uploadList',id,issue.title);count++;}
+    });
+    status.textContent=count?'':'Noch keine Videos hochgeladen.';
+  }catch(err){
+    status.textContent='Die Videos konnten gerade nicht geladen werden. Versuche es später noch einmal.';
+  }
+}
+loadUploads();
 document.getElementById('fullscreen').addEventListener('click',()=>{
   const frame=document.getElementById('ytFrame');
   if(frame&&frame.requestFullscreen)frame.requestFullscreen();

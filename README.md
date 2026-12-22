@@ -9,6 +9,12 @@ Eine kleine Webseite zum Anschauen von YouTube-Videos: Link oder Video-ID einfü
 - Vollbildmodus (je nach Browser über den Knopf im Video)
 - Für Handy und Computer geeignet
 
+## Videos hochladen (nur Besitzer)
+
+1. YouTube-Link einfügen und „Hochladen“ tippen.
+2. Auf GitHub den Titel anpassen und das Issue erstellen.
+3. Zum Entfernen das Issue schließen.
+
 ## Benutzen
 
 1. Oben suchen und ein Video antippen.
