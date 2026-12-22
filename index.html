@@ -54,6 +54,7 @@ a{color:#ff7777}
 main{padding-bottom:90px}
 .mine{display:flex;flex-direction:column;gap:8px}
 .mine .video{flex:1}
+#teacher{position:fixed;left:max(12px,env(safe-area-inset-left));bottom:max(12px,env(safe-area-inset-bottom));z-index:6;width:5cm;max-width:45vw;background:#d40000}
 </style>
 </head>
 <body class="locked">
@@ -120,6 +121,7 @@ main{padding-bottom:90px}
     <div class="tile"><strong>3. Anschauen</strong><p>Das Video wird hier im BeneTube-Player abgespielt.</p></div>
   </div>
   <div class="notice">Hinweis: BeneTube ist eine eigenständige Webseite, keine offizielle YouTube-App. Die Wiedergabe nutzt den eingebetteten YouTube-Player. Manche Videos erlauben keine Einbettung oder benötigen eine Anmeldung.</div>
+  <button id="teacher" type="button">Lehrer</button>
 </main>
 <script>
 // Taschenrechner als Startseite. Kein echter Schutz: Die Rechnung steht im Quelltext.
@@ -330,9 +332,9 @@ async function showRequests(){
     rows=parseCsv(await res.text()).slice(1);
   }catch(e){status.textContent='Die Anfragen konnten nicht geladen werden. Versuche es gleich noch einmal.';return;}
   list.textContent='';
-  rows.forEach(([time,name,address])=>{
+  rows.forEach(([time,name,address,ok])=>{
     const id=getId(address||''),key=time+'|'+id;
-    if(!id||!validId(id)||hidden.includes(key))return;
+    if(!id||!validId(id)||hidden.includes(key)||isApproved(ok)||publicVideos.some(v=>v[0]===id))return;
     name=(name||'Ohne Namen').slice(0,80);
     const url='https://youtu.be/'+id;
     const card=document.createElement('div');card.className='tile';
@@ -357,6 +359,32 @@ async function showRequests(){
   });
   status.textContent=list.children.length?'':'Keine offenen Anfragen.';
 }
+const emptyPlayer=player.innerHTML;
+document.getElementById('teacher').addEventListener('click',()=>{
+  player.innerHTML=emptyPlayer; // stoppt Bild und Ton
+  document.getElementById('admin').hidden=true;
+  press('C');
+  document.body.classList.add('locked');
+  document.title='BeneRechner';
+  window.scrollTo(0,0);
+});
+// Zeilen mit "ja" in Spalte D der Google-Tabelle sind angenommen und damit öffentlich.
+const isApproved=cell=>['ja','true'].includes((cell||'').trim().toLowerCase());
+async function loadApproved(){
+  try{
+    const res=await fetch(SHEET_URL,{cache:'no-store'});
+    if(!res.ok)return;
+    const known=new Set(publicVideos.map(v=>v[0]));
+    parseCsv(await res.text()).slice(1).forEach(([time,name,address,ok])=>{
+      const id=getId(address||'');
+      if(!isApproved(ok)||!id||!validId(id)||known.has(id))return;
+      known.add(id);
+      addVideo('publicList',id,(name||'Ohne Namen').slice(0,80));
+      document.getElementById('publicStatus').textContent='';
+    });
+  }catch(e){}
+}
+loadApproved();
 document.getElementById('adminOpen').addEventListener('click',()=>{
   const code=prompt('Code eingeben');
   if(code===null)return;
