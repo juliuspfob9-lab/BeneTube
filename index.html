@@ -54,6 +54,10 @@ main{padding-bottom:90px}
 .mine{display:flex;flex-direction:column;gap:8px}
 .mine .video{flex:1}
 #teacher{position:fixed;left:max(12px,env(safe-area-inset-left));bottom:max(12px,env(safe-area-inset-bottom));z-index:6;width:5cm;max-width:45vw;background:#d40000}
+.search{position:relative}
+#suggestions{position:absolute;left:0;right:0;top:calc(100% + 6px);z-index:10;background:var(--panel);border:1px solid var(--line);border-radius:13px;overflow:hidden;box-shadow:0 14px 40px #000a}
+#suggestions button{display:flex;align-items:center;gap:10px;width:100%;background:none;border-radius:0;padding:8px 10px;text-align:left}
+#suggestions img{width:72px;aspect-ratio:16/9;object-fit:cover;border-radius:6px}
 </style>
 </head>
 <body class="locked">
@@ -69,6 +73,7 @@ main{padding-bottom:90px}
   <form class="search" id="searchForm">
     <input id="query" type="search" placeholder="YouTube-Videos suchen …" aria-label="YouTube-Videos suchen">
     <button type="submit">Suchen</button>
+    <div id="suggestions" hidden></div>
   </form>
 </header>
 <main>
@@ -213,19 +218,44 @@ urlInput.addEventListener('keydown',e=>{if(e.key==='Enter')loadVideo()});
 // Hier den eigenen YouTube Data API v3 Schlüssel eintragen (in Google Cloud auf die eigene Website beschränken).
 const API_KEY='';
 let searchNumber=0;
+// Alle Videos, die gerade auf BeneTube zu sehen sind und zum Suchwort passen, jedes nur einmal.
+function findVideos(q){
+  const found=new Map();
+  document.querySelectorAll('#publicList .video, #uploadList .video, #videoList .video').forEach(b=>{
+    const id=b.querySelector('img').src.split('/vi/')[1].split('/')[0],title=b.querySelector('span').textContent;
+    if(title.toLowerCase().includes(q.toLowerCase())&&!found.has(id))found.set(id,title);
+  });
+  return [...found];
+}
+const queryInput=document.getElementById('query'),suggestions=document.getElementById('suggestions');
+function hideSuggestions(){suggestions.hidden=true;suggestions.textContent='';}
+function showSuggestions(){
+  hideSuggestions();
+  const q=queryInput.value.trim();if(!q)return;
+  findVideos(q).slice(0,5).forEach(([id,title])=>{
+    const b=document.createElement('button');b.type='button';
+    const img=document.createElement('img');img.src='https://i.ytimg.com/vi/'+id+'/mqdefault.jpg';img.alt='';
+    const t=document.createElement('span');t.textContent=title;
+    b.append(img,t);
+    b.addEventListener('click',()=>{
+      hideSuggestions();queryInput.value='';queryInput.blur();
+      urlInput.value='https://youtu.be/'+id;loadVideo();player.scrollIntoView({behavior:'smooth',block:'center'});
+    });
+    suggestions.append(b);
+  });
+  suggestions.hidden=!suggestions.children.length;
+}
+queryInput.addEventListener('input',showSuggestions);
+queryInput.addEventListener('focus',showSuggestions);
+queryInput.addEventListener('keydown',e=>{if(e.key==='Escape')hideSuggestions();});
+document.addEventListener('click',e=>{if(!e.target.closest('#searchForm'))hideSuggestions();});
 document.getElementById('searchForm').addEventListener('submit',async e=>{
-  e.preventDefault();const q=document.getElementById('query').value.trim();if(!q)return;
+  e.preventDefault();hideSuggestions();const q=document.getElementById('query').value.trim();if(!q)return;
   const current=++searchNumber;
   const box=document.getElementById('results'),status=document.getElementById('searchStatus'),list=document.getElementById('resultList');
   box.hidden=false;list.textContent='';status.textContent='Suche läuft …';box.scrollIntoView({behavior:'smooth'});
   if(!API_KEY){
-    // Alle Videos, die gerade auf BeneTube zu sehen sind, jedes nur einmal.
-    const found=new Map();
-    document.querySelectorAll('#publicList .video, #uploadList .video, #videoList .video').forEach(b=>{
-      const id=b.querySelector('img').src.split('/vi/')[1].split('/')[0],title=b.querySelector('span').textContent;
-      if(title.toLowerCase().includes(q.toLowerCase())&&!found.has(id))found.set(id,title);
-    });
-    const hits=[...found];
+    const hits=findVideos(q);
     hits.forEach(([id,title])=>addVideo('resultList',id,title));
     status.textContent=(hits.length?'':'Nichts gefunden. ')+'Gesucht wird in allen Videos auf BeneTube.';
     return;
