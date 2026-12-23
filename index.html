@@ -220,9 +220,15 @@ document.getElementById('searchForm').addEventListener('submit',async e=>{
   const box=document.getElementById('results'),status=document.getElementById('searchStatus'),list=document.getElementById('resultList');
   box.hidden=false;list.textContent='';status.textContent='Suche läuft …';box.scrollIntoView({behavior:'smooth'});
   if(!API_KEY){
-    const hits=videos.filter(v=>v[1].toLowerCase().includes(q.toLowerCase()));
+    // Alle Videos, die gerade auf BeneTube zu sehen sind, jedes nur einmal.
+    const found=new Map();
+    document.querySelectorAll('#publicList .video, #uploadList .video, #videoList .video').forEach(b=>{
+      const id=b.querySelector('img').src.split('/vi/')[1].split('/')[0],title=b.querySelector('span').textContent;
+      if(title.toLowerCase().includes(q.toLowerCase())&&!found.has(id))found.set(id,title);
+    });
+    const hits=[...found];
     hits.forEach(([id,title])=>addVideo('resultList',id,title));
-    status.textContent=(hits.length?'':'Nichts gefunden. ')+'Ohne API-Schlüssel wird nur in den Videos auf BeneTube gesucht.';
+    status.textContent=(hits.length?'':'Nichts gefunden. ')+'Gesucht wird in allen Videos auf BeneTube.';
     return;
   }
   try{
